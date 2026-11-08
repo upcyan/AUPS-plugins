@@ -1,7 +1,7 @@
 {
   "name": "AUPS Official Plugins",
   "repo": "https://github.com/upcyan/AUPS-plugins",
-  "branch": "633da055430286e88c296adc28332891c2207b42",
+  "branch": "387e51a0cd537c0b95366d283f5e35a73aefc9f8",
   "plugins": [
     {
       "name": "appupdate",
@@ -399,18 +399,21 @@
         "功能",
         "网络"
       ],
-      "version": "1.2.1",
+      "version": "2.0.0",
       "description": "由反代插件安全暴露的 GitHub 与 Docker Registry 白名单代理",
       "files": {
-        "frontend.js": "c3de02c0408119a851981af623f38f56cbfa89fc6affe077cbcadcc5c9077567",
-        "manifest.json": "58a7a0ddad2af896552978c0481e2ab5151d6b63d44a5dfc7c01303d55e29e04",
+        "README.md": "09cd410cfdb449ae0710dab478a08e85b7244eb59e5ce70e854b12be42bdfaeb",
+        "frontend.js": "8680a8879a6924c9f7b5731ab4090b69e1e3c55e455e287d722c5a6ead64e1eb",
+        "manifest.json": "27aa3dc0fe3a36a1f52396bdd54f05716358505dc4b125d2a5a51e9f11aa6b0d",
         "module/__init__.py": "c2cbfcad27f52f96ff930faa8873cb9c1b834dd3713dcab2b2566a8894c8252f",
         "module/api.py": "0dc83e51bc8c4528dbd944c4a2d1f3826ea8eab317e918d7cbfb97cdf5cda6d8",
-        "module/manifest.py": "7a0e3324da687c5c26a686872a235c824c9f95d526a70ca3015300b36febafea",
-        "module/proxy.py": "43051fc552b8f5c43e7438cea46515a60809195082cb7ae43ec6ecbc2a9b310e",
-        "module/server.py": "ad30619e30c2df56ced367c2fdf94d943f66a83d7f681df10e9ca9e602f36dad",
-        "module/service.py": "b7c5aac7684b45fe2916db888ea730f3c9f21108d14ba6f3e5f482b302da04f9",
-        "module/webapi.py": "d643e3ae874022a561936b9c18399e8590a7aa78a8400b8f8de4e4cb1fa52973"
+        "module/auth.py": "e3039cd7250f1a9e3248f426e34bc9b2cb92fff8d81808fb5c0e4cb0486bd510",
+        "module/manifest.py": "0055565f54b8312d78886f05b6e85edf363fdc441ad0d1a1ea4ee7bf152cc3af",
+        "module/proxy.py": "10b894f0b509775016a7c6f21391762c80f33240e438b75d6eb023ccaf22175a",
+        "module/rewrite.py": "326448b8ee641678ae564d2120f8efb99b842b53741af495a0000e7f6bb7a414",
+        "module/server.py": "28890d244f06267cc61b30bbb7e92a239ad1b6bf6dc920befcdd73062c94b5b9",
+        "module/service.py": "a3b91f1d13160a81024f46de1084cee64ee0d1cb4a285e5fb9ae711fc0434f52",
+        "module/webapi.py": "7adc741c3b1382d619fa2403ddaed2d27fb7575bd58d9c1b3f2590dcab6838b6"
       },
       "cards": false,
       "provides": [],
