@@ -184,16 +184,16 @@ window.AUPS_PLUGINS['harness-link'] = (function () {
 
   async function copyToken() {
     if (!window.__hlToken) await loadPairing();
-    try { await navigator.clipboard.writeText(window.__hlToken); alert('已复制'); }
-    catch (e) { prompt('手动复制：', window.__hlToken || ''); }
+    try { await navigator.clipboard.writeText(window.__hlToken); toast('已复制', 'ok'); }
+    catch (e) { await askPrompt('手动复制：', window.__hlToken || '', {title:'配对令牌'}); }
   }
 
   async function rotateToken() {
-    if (!confirm('轮换配对令牌？旧令牌立即失效（不影响已建立连接）。')) return;
+    if (!(await askConfirm('轮换配对令牌？旧令牌立即失效（不影响已建立连接）。', {danger:true, confirmText:'轮换令牌'}))) return;
     const d = await api('POST', '/api/hlink/pairing/rotate');
     window.__hlToken = d.token;
     showTokenBox();
-    alert('已轮换');
+    toast('已轮换', 'ok');
   }
 
   async function dlClient() {
@@ -207,7 +207,7 @@ window.AUPS_PLUGINS['harness-link'] = (function () {
       aEl.download = 'harness_link_client.py';
       document.body.appendChild(aEl); aEl.click(); aEl.remove();
       setTimeout(() => URL.revokeObjectURL(aEl.href), 4000);
-    } catch (e) { alert('下载失败：' + ((e && e.message) || e)); }
+    } catch (e) { toast('下载失败：' + ((e && e.message) || e), 'error'); }
   }
 
   function base() {
@@ -239,7 +239,7 @@ window.AUPS_PLUGINS['harness-link'] = (function () {
   }
 
   async function delConn(id) {
-    if (!confirm('吊销该连接？其会话密钥立即失效，客户端需重新配对。')) return;
+    if (!(await askConfirm('吊销该连接？其会话密钥立即失效，客户端需重新配对。', {danger:true, confirmText:'吊销连接'}))) return;
     try {
       await api('DELETE', '/api/hlink/connections/' + encodeURIComponent(id));
       await Promise.all([loadAdminConns(), refreshConns()]);

@@ -81,16 +81,16 @@ function navHtml() {
     // 通过面板 api() 函数调用（自动携带会话 token）
     try {
       const r = await api('POST', '/api/caddy/instance/reload', {}, true);
-      alert('已重载 Caddy');
+      toast('已重载 Caddy', 'ok');
     } catch(e) {
-      alert('重载失败：' + ((e && e.detail) || e));
+      toast('重载失败：' + ((e && e.detail) || e), 'error');
     }
     await caddyfileTab();
   }
   async function caddyfileSave() {
     const content = document.getElementById('cfEditor').value;
-    try { await api('POST', '/api/caddy/caddyfile', { content, reload: true }); alert('已保存并 reload'); await caddyfileTab(); }
-    catch(e){ alert('保存失败：' + ((e&&e.detail)||e)); }
+    try { await api('POST', '/api/caddy/caddyfile', { content, reload: true }); toast('已保存并 reload', 'ok'); await caddyfileTab(); }
+    catch(e){ toast('保存失败：' + ((e&&e.detail)||e), 'error'); }
   }
   async function cfPresets() {
     const d = await api('GET', '/api/caddy/presets');
@@ -134,8 +134,8 @@ function navHtml() {
     const mode = document.getElementById('siteMode').value;
     const target = document.getElementById('siteTarget').value.trim();
     const extra = document.getElementById('siteExtra').value;
-    try { await api('POST', '/api/caddy/sites', { host, mode, target, extra }); alert('已创建'); await caddyfileTab(); }
-    catch(e){ alert('创建失败：' + ((e&&e.detail)||e)); }
+    try { await api('POST', '/api/caddy/sites', { host, mode, target, extra }); toast('已创建', 'ok'); await caddyfileTab(); }
+    catch(e){ toast('创建失败：' + ((e&&e.detail)||e), 'error'); }
   }
   async function siteEdit(host) {
     const s = sitesCache.find(x => x.host === host);
@@ -172,12 +172,12 @@ function navHtml() {
           <button class="ghost danger" onclick="${P}siteDelete('${esc(s.host)}')">删除</button>
         </td></tr>`).join('') || '<tr><td colspan="4" class="mut">暂无站点块</td></tr>';
       document.querySelectorAll('table tbody').forEach(t => { t.innerHTML = rows; });
-    } catch(e){ alert('保存失败：' + ((e&&e.detail)||e)); }
+    } catch(e){ toast('保存失败：' + ((e&&e.detail)||e), 'error'); }
   }
   async function siteDelete(host) {
-    if (!confirm('删除站点 ' + host + ' ？')) return;
-    try { await api('DELETE', '/api/caddy/sites/' + encodeURIComponent(host)); alert('已删除'); await caddyfileTab(); }
-    catch(e){ alert('删除失败：' + ((e&&e.detail)||e)); }
+    if (!(await askConfirm('删除站点 ' + host + ' ？', {danger:true, confirmText:'删除站点'}))) return;
+    try { await api('DELETE', '/api/caddy/sites/' + encodeURIComponent(host)); toast('已删除', 'ok'); await caddyfileTab(); }
+    catch(e){ toast('删除失败：' + ((e&&e.detail)||e), 'error'); }
   }
   function siteClose() { document.getElementById('siteModal').innerHTML = ''; }
 
@@ -239,18 +239,18 @@ function navHtml() {
     const message = currentDeploy === 'container'
       ? '部署 Caddy 容器？将拉取官方镜像，并使用 host 网络接入宿主机应用端口。'
       : '安装 Caddy？将通过系统包管理器安装并部署到面板目录。';
-    if (!confirm(message)) return;
+    if (!(await askConfirm(message, {confirmText: currentDeploy === 'container' ? '部署容器' : '安装'}))) return;
     try {
       const r = await api('POST', '/api/caddy/install');
-      alert('Caddy 已安装: ' + (r.message || ''));
+      toast('Caddy 已安装: ' + (r.message || ''), 'ok');
       await instanceTab();
-    } catch (e) { alert('安装失败: ' + ((e && e.detail) || e)); }
+    } catch (e) { toast('安装失败: ' + ((e && e.detail) || e), 'error'); }
   }
   async function inst(action) {
     const names = { start:'启动', stop:'停止', restart:'重启', reload:'重载' };
-    if (action === 'stop' && !confirm('确定停止 Caddy 服务？')) return;
-    try { const r = await api('POST', '/api/caddy/instance/' + action); alert('已' + (names[action]||action) + (r.deploy === 'container' ? '（容器）' : '')); await instanceTab(); }
-    catch(e){ alert((names[action]||action) + '失败：' + ((e&&e.detail)||e)); }
+    if (action === 'stop' && !(await askConfirm('确定停止 Caddy 服务？', {danger:true, confirmText:'停止服务'}))) return;
+    try { const r = await api('POST', '/api/caddy/instance/' + action); toast('已' + (names[action]||action) + (r.deploy === 'container' ? '（容器）' : ''), 'ok'); await instanceTab(); }
+    catch(e){ toast((names[action]||action) + '失败：' + ((e&&e.detail)||e), 'error'); }
   }
 
   /* ---------- SSL 接入方案 ---------- */
@@ -373,36 +373,36 @@ function navHtml() {
     const email = document.getElementById('sslFlexEmail').value.trim();
     try {
       const r = await api('POST', '/api/caddy/ssl/flexible', { email });
-      alert(r.message || '已启用 Flexible');
+      toast(r.message || '已启用 Flexible', 'ok');
       await sslTab();
-    } catch (e) { alert('启用失败：' + ((e && e.detail) || e)); }
+    } catch (e) { toast('启用失败：' + ((e && e.detail) || e), 'error'); }
   }
   async function sslApplyDns01() {
     const email = document.getElementById('sslDnsEmail').value.trim();
     const token = document.getElementById('sslDnsToken').value.trim();
-    if (!token) return alert('请填写 Cloudflare API Token');
-    if (!confirm('确定启用 DNS-01？将把 acme_dns cloudflare 写入 Caddyfile。')) return;
+    if (!token) { toast('请填写 Cloudflare API Token', 'warn'); return; }
+    if (!(await askConfirm('确定启用 DNS-01？将把 acme_dns cloudflare 写入 Caddyfile。', {confirmText:'启用 DNS-01'}))) return;
     try {
       const r = await api('POST', '/api/caddy/ssl/dns01', { email, api_token: token });
-      alert(r.message || '已启用 DNS-01');
+      toast(r.message || '已启用 DNS-01', 'ok');
       await sslTab();
-    } catch (e) { alert('启用失败：' + ((e && e.detail) || e)); }
+    } catch (e) { toast('启用失败：' + ((e && e.detail) || e), 'error'); }
   }
   async function sslDisable() {
-    if (!confirm('确定恢复默认 HTTPS 行为？这会移除 Flexible/DNS-01 所有特殊配置。')) return;
+    if (!(await askConfirm('确定恢复默认 HTTPS 行为？这会移除 Flexible/DNS-01 所有特殊配置。', {danger:true, confirmText:'恢复默认'}))) return;
     try {
       const r = await api('POST', '/api/caddy/ssl/disable');
-      alert(r.message || '已恢复默认');
+      toast(r.message || '已恢复默认', 'ok');
       await sslTab();
-    } catch (e) { alert('恢复失败：' + ((e && e.detail) || e)); }
+    } catch (e) { toast('恢复失败：' + ((e && e.detail) || e), 'error'); }
   }
   async function sslDownloadCustomCaddy() {
-    if (!confirm('将从 caddy 官方 API 下载带 cloudflare DNS 插件的 linux/amd64 版本（约 40MB），继续？')) return;
+    if (!(await askConfirm('将从 caddy 官方 API 下载带 cloudflare DNS 插件的 linux/amd64 版本（约 40MB），继续？', {confirmText:'开始下载'}))) return;
     try {
       const r = await api('GET', '/api/caddy/ssl/caddy-with-cloudflare');
-      alert('下载完成: ' + r.path + '\n\n请手动替换：\ncp ' + r.path + ' /opt/aups/runtime/caddy/caddy\nchmod +x /opt/aups/runtime/caddy/caddy\nsystemctl restart caddy');
+      toast('下载完成: ' + r.path + '\n\n请手动替换：\ncp ' + r.path + ' /opt/aups/runtime/caddy/caddy\nchmod +x /opt/aups/runtime/caddy/caddy\nsystemctl restart caddy', 'ok', 0);
       await sslTab();
-    } catch (e) { alert('下载失败：' + ((e && e.detail) || e)); }
+    } catch (e) { toast('下载失败：' + ((e && e.detail) || e), 'error'); }
   }
 
   return {

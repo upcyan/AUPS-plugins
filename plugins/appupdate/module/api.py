@@ -6,7 +6,8 @@
 
 import os
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi.responses import HTMLResponse, StreamingResponse
 
 from ...web.websec import require_auth
 from ...errors import AppError
@@ -390,3 +391,283 @@ def ssh_remove(user: str, index: int, auth=Depends(require_auth)):
 @router.get("/stats/downloads")
 def stats_downloads(auth=Depends(require_auth)):
     return D.downloads()
+
+
+# ==================== 公开下载页（无需登录） ====================
+# 面向外立面：/api/d/ 应用门户、/api/d/{app} 应用下载页、/api/d/{app}/{version} 直链、
+# /api/d/{app}/qr.svg 二维码。公开内容仅限应用名/备注/版本/大小/时间/更新日志——
+# 与 Caddy 静态直链同等的公开面（deploy 域名/CI 用户等管理数据不出页）。
+
+import html as _html
+
+_CHANNEL_LABELS = {"release": "正式版", "pr": "预览版", "beta": "公测版", "canary": "金丝雀版"}
+_LANDING_MAX_VERSIONS = 50
+
+
+def _esc(s):
+    return _html.escape(str(s if s is not None else ""), quote=True)
+
+
+def _fmt_size(n):
+    if n is None:
+        return "—"
+    n = float(n)
+    for unit in ("B", "KB", "MB", "GB"):
+        if n < 1024 or unit == "GB":
+            return (f"{n:.1f} {unit}" if unit != "B" else f"{int(n)} B")
+        n /= 1024
+
+
+def _fmt_ts(ts):
+    try:
+        import time as _t
+        return _t.strftime("%Y-%m-%d", _t.localtime(int(ts)))
+    except (TypeError, ValueError, OSError):
+        return "—"
+
+
+_LANDING_CSS = """
+:root{--bg:#0f172a;--card:#1e293b;--line:#334155;--fg:#e2e8f0;--mut:#94a3b8;
+  --acc:#22d3ee;--onacc:#083344;--ok:#22c55e}
+@media (prefers-color-scheme: light){:root{--bg:#f1f5f9;--card:#fff;--line:#e2e8f0;
+  --fg:#0f172a;--mut:#64748b;--acc:#06b6d4;--onacc:#083344;--ok:#16a34a}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);line-height:1.6;
+  font-family:system-ui,-apple-system,"Segoe UI",sans-serif;font-size:15px}
+.wrap{max-width:760px;margin:0 auto;padding:32px 18px 48px}
+.brand{font-size:12px;color:var(--mut);letter-spacing:.06em;text-transform:uppercase;margin-bottom:20px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:24px;margin-bottom:16px}
+.app-name{font-size:24px;font-weight:700;letter-spacing:-.02em;overflow-wrap:anywhere}
+.app-comment{color:var(--mut);margin-top:2px;overflow-wrap:anywhere}
+.ver-badge{display:inline-block;margin-top:14px;padding:2px 12px;border-radius:999px;font-size:13px;
+  font-weight:600;background:color-mix(in srgb,var(--acc) 14%,transparent);color:var(--acc)}
+.ver-meta{color:var(--mut);font-size:13px;margin-top:6px}
+a.dl{display:inline-flex;align-items:center;gap:8px;margin-top:16px;padding:11px 26px;border-radius:10px;
+  background:var(--acc);color:var(--onacc);font-weight:700;font-size:15px;text-decoration:none}
+a.dl:hover{filter:brightness(1.07)}
+a.dl-sm{display:inline-flex;padding:6px 14px;border-radius:8px;background:transparent;color:var(--acc);
+  border:1px solid var(--line);font-weight:600;font-size:13px;text-decoration:none;white-space:nowrap}
+a.dl-sm:hover{border-color:var(--acc)}
+.chan-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:12px;font-size:13px}
+.chan-row .lbl{color:var(--mut)}
+.hero{display:flex;gap:20px;align-items:stretch;flex-wrap:wrap}
+.hero-main{flex:1;min-width:240px}
+.qrbox{flex:none;text-align:center}
+.qrbox img{width:124px;height:124px;border-radius:10px;background:#fff;padding:6px;border:1px solid var(--line)}
+.qrbox .qr-url{font-size:11px;color:var(--mut);max-width:140px;margin-top:6px;overflow-wrap:anywhere;
+  word-break:break-all;max-height:4.6em;overflow:hidden}
+h2{font-size:15px;margin:22px 0 10px;letter-spacing:-.01em}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--mut);font-size:11px;text-transform:uppercase;letter-spacing:.04em}
+td .log{color:var(--mut);font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere;display:block;
+  max-height:5.6em;overflow:hidden}
+.badge{display:inline-block;padding:0 8px;border-radius:999px;font-size:11px;line-height:19px;
+  background:color-mix(in srgb,var(--acc) 12%,transparent);color:var(--acc);white-space:nowrap}
+.empty{text-align:center;color:var(--mut);padding:26px 0}
+.foot{color:var(--mut);font-size:12px;text-align:center;margin-top:26px}
+@media (max-width:560px){.card{padding:18px}.app-name{font-size:20px}th,td{padding:7px 8px}}
+"""
+
+
+def _page_shell(title, body_html):
+    return ("<!DOCTYPE html><html lang=\"zh-CN\"><head><meta charset=\"utf-8\">"
+            "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">"
+            "<meta name=\"robots\" content=\"noindex\">"
+            f"<title>{_esc(title)}</title>"
+            f"<style>{_LANDING_CSS}</style></head><body><div class=\"wrap\">"
+            "<div class=\"brand\">APK 应用下载</div>"
+            f"{body_html}</div></body></html>")
+
+
+def _version_row(app, v, logs):
+    ch = v.get("channel") or "release"
+    log = logs.get(str(v.get("version")), "")
+    return ("<tr><td><b>" + _esc(v.get("version")) + "</b>"
+            + ("" if ch == "release" else f' <span class="badge">{_esc(_CHANNEL_LABELS.get(ch, ch))}</span>')
+            + (f'<span class="log">{_esc(log[:400])}</span>' if log else "")
+            + "</td>"
+            f"<td class=\"mut\">{_fmt_size(v.get('size_bytes'))}<br><span style=\"font-size:11px\">{_fmt_ts(v.get('mtime'))}</span></td>"
+            f"<td><a class=\"dl-sm\" href=\"{_esc(v.get('version'))}\">下载</a></td></tr>")
+
+
+@router.get("/d")
+def d_index():
+    """公开应用门户：全部已注册应用的下载页入口。"""
+    apps = A.list_apps()
+    cards = []
+    for a in apps:
+        try:
+            vs = A.list_versions(a["name"])
+        except Exception:
+            vs = []
+        latest = vs[0] if vs else None
+        sub = ("最新 " + _esc(latest["version"]) + " · " + _fmt_size(latest.get("size_bytes"))
+               if latest else "暂无版本")
+        cards.append(
+            f"<a class=\"card appcard\" href=\"{_esc(a['name'])}\" style=\"display:block;text-decoration:none;color:inherit\">"
+            f"<div class=\"app-name\" style=\"font-size:17px\">{_esc(a['name'])}</div>"
+            f"<div class=\"app-comment\">{_esc(a.get('comment'))}</div>"
+            f"<div class=\"chan-row\"><span class=\"lbl\">{sub}</span>"
+            f"<span class=\"lbl\">· {_fmt_size(latest.get('size_bytes')) if latest else ''}</span></div></a>")
+    body = "".join(cards) or "<div class=\"card empty\">暂无已注册应用</div>"
+    return HTMLResponse(_page_shell("应用下载", body))
+
+
+@router.get("/d/{app}/qr.svg")
+def d_qr(app: str, request: Request, u: str = ""):
+    """应用下载页二维码。内容限本应用的落地页 URL（scheme/host/路径三重校验，
+    防止被当作任意 URL 的二维码生成器滥用）。"""
+    if not A.app_exists(app):
+        raise HTTPException(status_code=404, detail="应用不存在")
+    app_path = f"/api/d/{app}"
+    if u:
+        from urllib.parse import urlsplit as _us
+        p = _us(str(u))
+        if p.scheme not in ("http", "https"):
+            raise HTTPException(status_code=404, detail="非法 URL")
+        # 主机必须与当前请求一致（防止被当作任意 URL 的二维码生成器）
+        req_host = (request.headers.get("x-forwarded-host")
+                    or request.headers.get("host") or "").split(",")[0].strip().lower()
+        if not req_host or (p.hostname or "").lower() != req_host.split(":")[0]:
+            raise HTTPException(status_code=404, detail="URL 与本面板不属于同一主机")
+        # 路径必须就是本应用的落地页（允许安全入口等前缀，不允许任意路径）
+        path = p.path or ""
+        if path != app_path and not path.endswith(app_path):
+            raise HTTPException(status_code=404, detail="URL 与本应用下载页不符")
+        url = f"{p.scheme}://{p.netloc}{path}"
+    else:
+        # 无 u 参数：按请求自身推导（raw_path 保留安全入口前缀）
+        proto = request.headers.get("x-forwarded-proto") or request.url.scheme
+        host = request.headers.get("x-forwarded-host") or request.headers.get("host") or request.url.netloc
+        raw = request.scope.get("raw_path") or b""
+        path = raw.decode("utf-8", "replace") if raw else request.url.path
+        if path.endswith("/qr.svg"):
+            path = path[:-len("/qr.svg")]
+        url = f"{proto}://{host}{path}"
+    try:
+        import qrcode
+        from qrcode.image.svg import SvgPathImage
+    except ImportError:
+        raise HTTPException(status_code=404, detail="服务端未安装 qrcode 库，二维码不可用")
+    qr = qrcode.QRCode(border=2, box_size=8,
+                       error_correction=qrcode.constants.ERROR_CORRECT_M)
+    qr.add_data(url)
+    qr.make(fit=True)
+    svg = qr.make_image(image_factory=SvgPathImage).to_string()
+    return Response(svg, media_type="image/svg+xml",
+                    headers={"Cache-Control": "public, max-age=3600"})
+
+
+@router.get("/d/{app}/{version}")
+def d_file(app: str, version: str):
+    """版本直链（公开）：version 可为 latest 或确切版本号。只放行已被版本解析
+    识别的安装包文件（realPath 约束在应用目录内），不接受任意路径。
+    latest = 最新正式版（无正式版时取版本号最高者）。"""
+    if not A.app_exists(app):
+        raise HTTPException(status_code=404, detail="应用不存在")
+    vs = A.list_versions(app)
+    if version == "latest":
+        v = next((x for x in vs if (x.get("channel") or "release") == "release"), None) \
+            or (vs[0] if vs else None)
+    else:
+        v = next((x for x in vs if x["version"] == version), None)
+    if not v:
+        raise HTTPException(status_code=404, detail="版本不存在")
+    path = A.download_file_path(app, v["rel"])  # 复用面板同款路径校验
+    size = os.path.getsize(path)
+    filename = os.path.basename(path)
+    from urllib.parse import quote as _q
+    def _stream():
+        with open(path, "rb") as f:
+            while True:
+                chunk = f.read(1024 * 1024)
+                if not chunk:
+                    break
+                yield chunk
+    media = ("application/vnd.android.package-archive"
+             if filename.lower().endswith(".apk") else "application/octet-stream")
+    return StreamingResponse(_stream(), media_type=media,
+        headers={"Content-Length": str(size),
+                 "Content-Disposition": f"attachment; filename*=UTF-8''{_q(filename)}",
+                 "Cache-Control": "no-store"})
+
+
+@router.get("/d/{app}")
+def d_landing(app: str):
+    """应用公开下载页：最新版大按钮 + 渠道入口 + 历史版本表 + 二维码。"""
+    if not A.app_exists(app):
+        raise HTTPException(status_code=404, detail="应用不存在")
+    meta = A.get_app(app)
+    vs = A.list_versions(app)
+    try:
+        logs = A.list_changelogs(app)
+    except Exception:
+        logs = {}
+    name = meta.get("name") or app
+    comment = meta.get("comment") or ""
+    if not vs:
+        body = (f"<div class=\"card\"><div class=\"app-name\">{_esc(name)}</div>"
+                f"<div class=\"app-comment\">{_esc(comment)}</div>"
+                "<div class=\"empty\">暂无可下载的版本</div></div>")
+        return HTMLResponse(_page_shell(f"{name} · APK 下载", body))
+    latest = vs[0]
+    # 主按钮优先正式版渠道（无正式版才取版本号最高者），其余渠道列出直达链接
+    hero = next((x for x in vs if (x.get("channel") or "release") == "release"), None) or latest
+    hero_ch = hero.get("channel") or "release"
+    ch_badge = "" if hero_ch == "release" else \
+        f' <span class="badge">{_esc(_CHANNEL_LABELS.get(hero_ch, hero_ch))}</span>'
+    channels = {}
+    for v in vs:
+        channels.setdefault(v.get("channel") or "release", v)
+    chan_rows = ""
+    for ch, v in channels.items():
+        if ch == hero_ch:
+            continue
+        chan_rows += (f"<span class=\"lbl\">{_esc(_CHANNEL_LABELS.get(ch, ch))}</span>"
+                      f"<a class=\"dl-sm\" href=\"{_esc(v['version'])}\">{_esc(v['version'])}</a>")
+    shown = vs[:_LANDING_MAX_VERSIONS]
+    more_note = (f"<div class=\"mut\" style=\"color:var(--mut);font-size:12px;margin-top:8px\">"
+                 f"仅显示最近 {_LANDING_MAX_VERSIONS} 个版本（共 {len(vs)} 个）</div>") if len(vs) > _LANDING_MAX_VERSIONS else ""
+    history = "".join(_version_row(name, v, logs) for v in shown) or \
+        "<tr><td colspan=\"3\" class=\"empty\">无历史版本</td></tr>"
+    body = f"""
+<div class="card hero">
+  <div class="hero-main">
+    <div class="app-name">{_esc(name)}</div>
+    <div class="app-comment">{_esc(comment)}</div>
+    <div><span class="ver-badge">最新 {_esc(hero['version'])}{ch_badge}</span></div>
+    <div class="ver-meta">{_fmt_size(hero.get('size_bytes'))} · 上传 {_fmt_ts(hero.get('mtime'))}</div>
+    <a class="dl" href="latest">⬇ 下载 APK</a>
+    {f'<div class="chan-row">{chan_rows}</div>' if chan_rows else ''}
+  </div>
+  <div class="qrbox" id="qrBox" hidden>
+    <img id="qr" alt="扫码打开下载页">
+    <div class="qr-url" id="qrUrl"></div>
+  </div>
+</div>
+<div class="card">
+  <h2 style="margin:0 0 8px">历史版本</h2>
+  <table><tr><th>版本 / 更新日志</th><th>大小 / 上传</th><th></th></tr>{history}</table>
+  {more_note}
+</div>
+<div class="foot">由 AUPS 面板提供应用分发 · {_fmt_ts(hero.get('mtime'))} 更新</div>
+<script>
+(function(){{
+  try {{
+    var u = location.origin + location.pathname;
+    var box = document.getElementById('qrBox');
+    if (box) {{
+      box.hidden = false;
+      var img = document.getElementById('qr');
+      var urlEl = document.getElementById('qrUrl');
+      if (urlEl) urlEl.textContent = u;
+      if (img) {{
+        img.onerror = function() {{ box.hidden = true; }};
+        img.src = 'qr.svg?u=' + encodeURIComponent(u);
+      }}
+    }}
+  }} catch(e) {{}}
+}})();
+</script>"""
+    return HTMLResponse(_page_shell(f"{name} · APK 下载", body))

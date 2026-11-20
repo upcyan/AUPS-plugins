@@ -157,8 +157,8 @@ window.AUPS_PLUGINS['nginx'] = (function () {
     const target = document.getElementById('siteTarget').value.trim();
     const extra = document.getElementById('siteExtra').value;
     const options = readSiteOptions();
-    try { await api('POST', '/api/nginx/sites', { host, mode, target, extra, options }); alert('已创建'); await sitesTab(); }
-    catch (e) { alert('创建失败：' + ((e && e.detail) || e)); }
+    try { await api('POST', '/api/nginx/sites', { host, mode, target, extra, options }); toast('已创建', 'ok'); await sitesTab(); }
+    catch (e) { toast('创建失败：' + ((e && e.detail) || e), 'error'); }
   }
 
   function siteEdit(host) {
@@ -194,28 +194,28 @@ window.AUPS_PLUGINS['nginx'] = (function () {
     const options = readSiteOptions();
     try {
       await api('PUT', '/api/nginx/sites/' + encodeURIComponent(host), { mode, target, extra, options });
-      alert('已保存'); await sitesTab();
-    } catch (e) { alert('保存失败：' + ((e && e.detail) || e)); }
+      toast('已保存', 'ok'); await sitesTab();
+    } catch (e) { toast('保存失败：' + ((e && e.detail) || e), 'error'); }
   }
 
   async function siteDelete(host) {
-    if (!confirm('删除站点 ' + host + ' ？')) return;
-    try { await api('DELETE', '/api/nginx/sites/' + encodeURIComponent(host)); alert('已删除'); await sitesTab(); }
-    catch (e) { alert('删除失败：' + ((e && e.detail) || e)); }
+    if (!(await askConfirm('删除站点 ' + host + ' ？', {danger:true, confirmText:'删除站点'}))) return;
+    try { await api('DELETE', '/api/nginx/sites/' + encodeURIComponent(host)); toast('已删除', 'ok'); await sitesTab(); }
+    catch (e) { toast('删除失败：' + ((e && e.detail) || e), 'error'); }
   }
 
   function siteClose() { document.getElementById('siteModal').innerHTML = ''; }
 
   async function sitesReload() {
-    try { await api('POST', '/api/nginx/instance/reload', {}, true); alert('已重载 nginx'); }
-    catch (e) { alert('重载失败：' + ((e && e.detail) || e)); }
+    try { await api('POST', '/api/nginx/instance/reload', {}, true); toast('已重载 nginx', 'ok'); }
+    catch (e) { toast('重载失败：' + ((e && e.detail) || e), 'error'); }
     await sitesTab();
   }
 
   async function confSave() {
     const content = document.getElementById('ngConfEditor').value;
-    try { await api('POST', '/api/nginx/config', { content, reload: true }); alert('已保存并重载'); await sitesTab(); }
-    catch (e) { alert('保存失败：' + ((e && e.detail) || e)); }
+    try { await api('POST', '/api/nginx/config', { content, reload: true }); toast('已保存并重载', 'ok'); await sitesTab(); }
+    catch (e) { toast('保存失败：' + ((e && e.detail) || e), 'error'); }
   }
 
   /* ---------- 实例控制 ---------- */
@@ -273,9 +273,9 @@ window.AUPS_PLUGINS['nginx'] = (function () {
 
   async function inst(action) {
     const names = { start: '启动', stop: '停止', restart: '重启', reload: '重载' };
-    if (action === 'stop' && !confirm('确定停止 nginx 服务？')) return;
-    try { await api('POST', '/api/nginx/instance/' + action, {}, true); alert('已' + (names[action] || action)); await instanceTab(); }
-    catch (e) { alert((names[action] || action) + '失败：' + ((e && e.detail) || e)); }
+    if (action === 'stop' && !(await askConfirm('确定停止 nginx 服务？', {danger:true, confirmText:'停止服务'}))) return;
+    try { await api('POST', '/api/nginx/instance/' + action, {}, true); toast('已' + (names[action] || action), 'ok'); await instanceTab(); }
+    catch (e) { toast((names[action] || action) + '失败：' + ((e && e.detail) || e), 'error'); }
   }
 
   async function nginxLogs(kind) {
@@ -289,17 +289,17 @@ window.AUPS_PLUGINS['nginx'] = (function () {
   }
 
   async function nginxInstall() {
-    if (!confirm('安装/部署 nginx？（系统已装时复用其二进制并迁移配置）')) return;
-    try { const r = await api('POST', '/api/nginx/install'); alert(r.message || '已安装'); await instanceTab(); }
-    catch (e) { alert('安装失败：' + ((e && e.detail) || e)); }
+    if (!(await askConfirm('安装/部署 nginx？（系统已装时复用其二进制并迁移配置）', {confirmText:'安装部署'}))) return;
+    try { const r = await api('POST', '/api/nginx/install'); toast(r.message || '已安装', 'ok'); await instanceTab(); }
+    catch (e) { toast('安装失败：' + ((e && e.detail) || e), 'error'); }
   }
 
   async function deploy() {
     const method = document.getElementById('ngDeploy').value;
     const runtime = document.getElementById('ngRuntime').value;
-    if (!confirm('切换部署方式为「' + (method === 'container' ? '容器' : '实机') + '」？将重建 nginx 实例。')) return;
-    try { await api('POST', '/api/nginx/deploy', { method, runtime }); alert('已切换'); await instanceTab(); }
-    catch (e) { alert('切换失败：' + ((e && e.detail) || e)); }
+    if (!(await askConfirm('切换部署方式为「' + (method === 'container' ? '容器' : '实机') + '」？将重建 nginx 实例。', {danger:true, confirmText:'切换部署'}))) return;
+    try { await api('POST', '/api/nginx/deploy', { method, runtime }); toast('已切换', 'ok'); await instanceTab(); }
+    catch (e) { toast('切换失败：' + ((e && e.detail) || e), 'error'); }
   }
 
   return {

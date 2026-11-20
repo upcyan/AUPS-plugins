@@ -69,14 +69,14 @@ window.AUPS_PLUGINS.vuln = (function () {
   async function fixOne(encodedId){
     const id=decodeURIComponent(encodedId);
     const item=((lastResult&&lastResult.checks)||[]).find(c=>c.id===id);
-    if(!item)return alert('检测结果已失效，请重新检测');
+    if(!item){toast('检测结果已失效，请重新检测','warn');return;}
     const scope=item.fix_scope||(item.pkg?'package':'security');
     const label=scope==='all'?'升级全部待更新包':scope==='security'?'安装安全补丁':'升级 '+(item.pkg||item.title);
-    if(!confirm(label+'？此操作会调用系统包管理器，可能影响运行中的服务。'))return;
+    if(!(await askConfirm(label+'？此操作会调用系统包管理器，可能影响运行中的服务。',{danger:true,confirmText:'开始修复'})))return;
     await executeFix(scope,item.pkg,label);
   }
   async function fixAll(){
-    if(!confirm('安装当前系统的安全通道补丁？操作可能耗时较长，关键库更新后可能需要重启。'))return;
+    if(!(await askConfirm('安装当前系统的安全通道补丁？操作可能耗时较长，关键库更新后可能需要重启。',{danger:true,confirmText:'一键修复'})))return;
     await executeFix('security',null,'安装安全补丁');
   }
   async function executeFix(scope,pkg,label){
@@ -103,7 +103,7 @@ window.AUPS_PLUGINS.vuln = (function () {
   }
   async function opnReport(rid){
     try{
-      if(!rid){const list=await api('GET','/api/vuln/reports');if(!(list.reports||[]).length)return alert('暂无漏洞检测报告');rid=list.reports[0].id;}
+      if(!rid){const list=await api('GET','/api/vuln/reports');if(!(list.reports||[]).length){toast('暂无漏洞检测报告','info');return;}rid=list.reports[0].id;}
       const d=await api('GET','/api/vuln/report/'+encodeURIComponent(rid)),res=d.result||{};
       const rows=(res.checks||[]).map(c=>`<tr><td>${esc(c.title||'')}</td><td>${stateHtml(c.ok,c.critical)}</td>
         <td class="mut" style="white-space:normal">${esc(c.current||'-')}</td><td class="mut" style="white-space:normal">${esc(c.advice||'-')}</td></tr>`).join('')||'<tr><td colspan="4" class="mut">无检测项</td></tr>';
@@ -112,7 +112,7 @@ window.AUPS_PLUGINS.vuln = (function () {
         <div style="overflow-x:auto;margin-top:10px"><table><thead><tr><th>检测项</th><th>状态</th><th>当前</th><th>建议</th></tr></thead><tbody>${rows}</tbody></table></div>
         <div class="row" style="margin-top:12px"><button class="ghost" onclick="this.closest('.ov-modal').remove()">关闭</button></div></div>`;
       document.body.appendChild(modal);
-    }catch(e){alert('读取报告失败：'+((e&&e.message)||e));}
+    }catch(e){toast('读取报告失败：'+((e&&e.message)||e),'error');}
   }
   return {title:'漏洞检测',sections:[{id:'overview',title:'漏洞检测'}],go:overview,open:overview,overview,run,fixOne,fixAll,reports,opnReport};
 })();

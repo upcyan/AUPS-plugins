@@ -78,9 +78,9 @@ window.AUPS_PLUGINS['baseline'] = (function () {
   }
 
   async function opnReport(rid) {
-    if (!rid) { const d = await api('GET', '/api/baseline/reports').catch(() => ({reports: []})); const rep = (d.reports || [])[0]; if (!rep) return alert('暂无报告'); rid = rep.id; }
+    if (!rid) { const d = await api('GET', '/api/baseline/reports').catch(() => ({reports: []})); const rep = (d.reports || [])[0]; if (!rep) { toast('暂无报告', 'info'); return; } rid = rep.id; }
     const d = await api('GET', '/api/baseline/report/' + encodeURIComponent(rid)).catch(e => ({e: (e && e.message) || '失败'}));
-    if (d.e) return alert('读取失败：' + d.e);
+    if (d.e) { toast('读取失败：' + d.e, 'error'); return; }
     const res = d.result || {};
     const checks = res.checks || [];
     const rows = checks.map(c => `<tr>

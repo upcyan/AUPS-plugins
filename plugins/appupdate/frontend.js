@@ -190,6 +190,8 @@ window.AUPS_PLUGINS['appupdate'] = (function () {
           <td class="mut" style="font-size:12px">${esc(dep.workdir || a.dir)}</td>
           <td class="mut">${esc(dep.ci_user || '-')}</td>
           <td>
+            <button class="ghost" onclick="${P}landingOpen('${esc(a.name)}')">下载页</button>
+            <button class="ghost" onclick="${P}landingCopy('${esc(a.name)}')">复制链接</button>
             <button class="ghost" onclick="${P}editApp('${esc(a.name)}')">编辑</button>
             <button class="ghost danger" onclick="${P}appDelete('${esc(a.name)}')">删除</button>
           </td></tr>`;
@@ -255,7 +257,7 @@ window.AUPS_PLUGINS['appupdate'] = (function () {
     const isNew = !name;
     const prefix = isNew ? 'n' : 'e';
     const appName = isNew ? document.getElementById('nName').value.trim() : name;
-    if (isNew && !appName) { alert('请输入应用名称'); return; }
+    if (isNew && !appName) { toast('请输入应用名称', 'warn'); return; }
     const domain = document.getElementById(prefix + 'Domain').value.trim();
     const port = parseInt(document.getElementById(prefix + 'Port').value) || 0;
     const workdir = document.getElementById(prefix + 'Workdir').value.trim() || undefined;
@@ -276,10 +278,10 @@ window.AUPS_PLUGINS['appupdate'] = (function () {
       }
     }
     // 前端校验
-    if (!domain) { alert('请填写域名'); return; }
+    if (!domain) { toast('请填写域名', 'warn'); return; }
     if (sslMode === 'manual') {
-      if (ssl.type === 'text' && (!ssl.cert || !ssl.key)) { alert('请填写证书和密钥内容'); return; }
-      if (ssl.type === 'path' && (!ssl.cert_path || !ssl.key_path)) { alert('请填写证书和密钥路径'); return; }
+      if (ssl.type === 'text' && (!ssl.cert || !ssl.key)) { toast('请填写证书和密钥内容', 'warn'); return; }
+      if (ssl.type === 'path' && (!ssl.cert_path || !ssl.key_path)) { toast('请填写证书和密钥路径', 'warn'); return; }
     }
     try {
       if (isNew) {
@@ -288,14 +290,14 @@ window.AUPS_PLUGINS['appupdate'] = (function () {
       const body = { domain, ssl, port, workdir, ci_user: ciUser, proxy: proxy || undefined };
       await api('POST', '/api/apps/' + encodeURIComponent(appName) + '/deploy', body, true);
       modalClose(); await appsTab();
-    } catch(e) { alert((isNew ? '新增' : '保存') + '失败：' + ((e&&e.detail)||e)); }
+    } catch(e) { toast((isNew ? '新增' : '保存') + '失败：' + ((e&&e.detail)||e), 'error'); }
   }
 
   async function editApp(name) {
     try {
       const app = await api('GET', '/api/apps/' + encodeURIComponent(name));
       modal(appModalHtml(name, app));
-    } catch(e) { alert('加载失败：' + ((e&&e.detail)||e)); }
+    } catch(e) { toast('加载失败：' + ((e&&e.detail)||e), 'error'); }
   }
 
   function updateDefaultWorkdir() {
@@ -336,14 +338,14 @@ window.AUPS_PLUGINS['appupdate'] = (function () {
   }
 
   async function appDelete(name) {
-    if (!confirm('删除应用 ' + name + '？（仅取消注册，不删除文件）')) return;
+    if (!(await askConfirm('删除应用 ' + name + '？（仅取消注册，不删除文件）', {danger:true, confirmText:'删除应用'}))) return;
     try { await api('DELETE', '/api/apps/' + encodeURIComponent(name, true), null, true); await appsTab(); }
-    catch(e){ alert('删除失败：' + ((e&&e.detail)||e)); }
+    catch(e){ toast('删除失败：' + ((e&&e.detail)||e), 'error'); }
   }
 
   async function appsCaddy() {
-    try { await api('POST', '/api/apps/caddy', { reload: true }, true); alert('反代路由已更新'); }
-    catch(e){ alert('更新失败：' + ((e&&e.detail)||e)); }
+    try { await api('POST', '/api/apps/caddy', { reload: true }, true); toast('反代路由已更新', 'ok'); }
+    catch(e){ toast('更新失败：' + ((e&&e.detail)||e), 'error'); }
     // 停止所有按钮的流光动画
     try { window.stopAllFx(); } catch(e) {}
   }
@@ -351,14 +353,14 @@ window.AUPS_PLUGINS['appupdate'] = (function () {
   async function switchBackend() {
     const sel = document.getElementById('appBackend');
     const target = sel ? sel.value : '';
-    if (!target) { alert('未检测到可用反代后端'); return; }
-    if (!confirm('切换默认反代到「' + target + '」？\n将清空旧后端的托管下载短链（应用站点保留），并在新后端重建站点与路由（含 latest）。')) return;
+    if (!target) { toast('未检测到可用反代后端', 'warn'); return; }
+    if (!(await askConfirm('切换默认反代到「' + target + '」？\n将清空旧后端的托管下载短链（应用站点保留），并在新后端重建站点与路由（含 latest）。', {danger:true, confirmText:'切换并迁移'}))) return;
     try {
       const r = await api('POST', '/api/apps/proxy/switch', { backend: target, migrate: true }, true);
       const errs = ((r.errors || []).concat((r.sync && r.sync.errors) || []));
-      if (errs.length) alert('已切换到 ' + r.backend + '，但部分步骤失败：\n' + errs.join('\n'));
-      else alert('已切换到 ' + r.backend + '，路由与站点已迁移');
-    } catch(e){ alert('切换失败：' + ((e&&e.detail)||e)); }
+      if (errs.length) toast('已切换到 ' + r.backend + '，但部分步骤失败：\n' + errs.join('\n'), 'warn');
+      else toast('已切换到 ' + r.backend + '，路由与站点已迁移', 'ok');
+    } catch(e){ toast('切换失败：' + ((e&&e.detail)||e), 'error'); }
     await appsTab();
     try { window.stopAllFx(); } catch(e) {}
   }
@@ -370,14 +372,14 @@ window.AUPS_PLUGINS['appupdate'] = (function () {
 
   async function pendRegister() {
     const names = Array.from(document.querySelectorAll('.pendChk')).filter(c => c.checked).map(c => c.value);
-    if (!names.length) { alert('请先勾选要注册的项目'); return; }
-    if (!confirm('注册所选 ' + names.length + ' 个项目？注册后自动同步反代路由。')) return;
+    if (!names.length) { toast('请先勾选要注册的项目', 'warn'); return; }
+    if (!(await askConfirm('注册所选 ' + names.length + ' 个项目？注册后自动同步反代路由。', {confirmText:'注册'}))) return;
     try {
       const r = await api('POST', '/api/apps/pending/register', { names }, true);
       const errs = r.errors || [];
-      alert('已注册 ' + (r.registered || []).length + ' 个' + (errs.length ? '，失败：\n' + errs.join('\n') : ''));
+      toast('已注册 ' + (r.registered || []).length + ' 个' + (errs.length ? '，失败：\n' + errs.join('\n') : ''), errs.length ? 'warn' : 'ok');
       await appsTab();
-    } catch(e){ alert('注册失败：' + ((e&&e.detail)||e)); }
+    } catch(e){ toast('注册失败：' + ((e&&e.detail)||e), 'error'); }
     try { window.stopAllFx(); } catch(e) {}
   }
 
@@ -392,21 +394,21 @@ window.AUPS_PLUGINS['appupdate'] = (function () {
   function ciTokenCopy() {
     const text = ciTokenCache.curl || ('curl -sk -X POST /api/apps/ci/notify -H \'Content-Type: application/json\' -d \'{"token":"' + (ciTokenCache.token || '') + '"}\'');
     if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(text).then(() => alert('已复制 curl 命令')).catch(() => alert(text));
-    } else { alert(text); }
+      navigator.clipboard.writeText(text).then(() => toast('已复制 curl 命令', 'ok')).catch(() => toast(text, 'info', 0));
+    } else { toast(text, 'info', 0); }
   }
 
   async function ciTokenReset() {
-    if (!confirm('重置 CI 通知令牌？旧令牌立即失效（CI 配置需同步更新）。')) return;
+    if (!(await askConfirm('重置 CI 通知令牌？旧令牌立即失效（CI 配置需同步更新）。', {danger:true, confirmText:'重置令牌'}))) return;
     try { const r = await api('POST', '/api/apps/ci/token/reset', {}, true); ciTokenCache = r; await appsTab(); }
-    catch(e){ alert('重置失败：' + ((e&&e.detail)||e)); }
+    catch(e){ toast('重置失败：' + ((e&&e.detail)||e), 'error'); }
   }
 
   async function watchToggle() {
     const enable = !watchCache.enabled;
-    if (!confirm((enable ? '启用' : '停用') + ' BASE_DIR 新目录监听（systemd path unit）？\n监听只做提示，不会自动注册。')) return;
+    if (!(await askConfirm((enable ? '启用' : '停用') + ' BASE_DIR 新目录监听（systemd path unit）？\n监听只做提示，不会自动注册。', {confirmText: enable ? '启用监听' : '停用监听'}))) return;
     try { watchCache = await api('POST', '/api/apps/watch', { enable }, true); await appsTab(); }
-    catch(e){ alert('操作失败：' + ((e&&e.detail)||e)); }
+    catch(e){ toast('操作失败：' + ((e&&e.detail)||e), 'error'); }
   }
 
   /* ---------- CI 用户 ---------- */
@@ -446,15 +448,15 @@ window.AUPS_PLUGINS['appupdate'] = (function () {
 
   async function userCreate() {
     const name = document.getElementById('newUserName').value.trim();
-    if (!name) return;
-    try { await api('POST', '/api/users', { name }, true); await usersTab(); }
-    catch(e){ alert('创建失败：' + ((e&&e.detail)||e)); }
+    if (!name) { toast('请输入用户名', 'warn'); return; }
+    try { await api('POST', '/api/users', { name }, true); toast('已创建用户 ' + name, 'ok'); await usersTab(); }
+    catch(e){ toast('创建失败：' + ((e&&e.detail)||e), 'error'); }
   }
 
   async function userDelete(name) {
-    if (!confirm('删除用户 ' + name + '？')) return;
+    if (!(await askConfirm('删除用户 ' + name + '？', {danger:true, confirmText:'删除用户'}))) return;
     try { await api('DELETE', '/api/users/' + encodeURIComponent(name, true)); await usersTab(); }
-    catch(e){ alert('删除失败：' + ((e&&e.detail)||e)); }
+    catch(e){ toast('删除失败：' + ((e&&e.detail)||e), 'error'); }
   }
 
   async function userDirAuth(name) {
@@ -481,20 +483,20 @@ window.AUPS_PLUGINS['appupdate'] = (function () {
 
   async function userDirGrant(name) {
     const path = (document.getElementById('userDirPath') || {}).value || '';
-    if (!path.trim()) { alert('请输入目录路径'); return; }
+    if (!path.trim()) { toast('请输入目录路径', 'warn'); return; }
     try {
       await api('POST', '/api/users/' + encodeURIComponent(name) + '/dirs', {path: path.trim()}, true);
       await usersTab(); await userDirAuth(name);
-    } catch(e) { alert('授权失败：' + ((e&&e.detail)||e)); }
+    } catch(e) { toast('授权失败：' + ((e&&e.detail)||e), 'error'); }
   }
 
   async function userDirRevoke(name, encodedPath) {
     const path = decodeURIComponent(encodedPath);
-    if (!confirm('撤销目录授权：' + path + '？')) return;
+    if (!(await askConfirm('撤销目录授权：' + path + '？', {danger:true, confirmText:'撤销授权'}))) return;
     try {
       await api('POST', '/api/users/' + encodeURIComponent(name) + '/dirs/remove', {path}, true);
       await usersTab(); await userDirAuth(name);
-    } catch(e) { alert('撤销失败：' + ((e&&e.detail)||e)); }
+    } catch(e) { toast('撤销失败：' + ((e&&e.detail)||e), 'error'); }
   }
 
   async function userSsh(name) {
@@ -518,14 +520,14 @@ window.AUPS_PLUGINS['appupdate'] = (function () {
 
   async function sshAdd(user) {
     const key = document.getElementById('newSshKey').value.trim();
-    if (!key) return;
+    if (!key) { toast('请粘贴公钥', 'warn'); return; }
     try { await api('POST', '/api/ssh/' + encodeURIComponent(user, true), { key }); await userSsh(user); }
-    catch(e){ alert('添加失败：' + ((e&&e.detail)||e)); }
+    catch(e){ toast('添加失败：' + ((e&&e.detail)||e), 'error'); }
   }
 
   async function sshRemove(user, index) {
     try { await api('DELETE', '/api/ssh/' + encodeURIComponent(user, true) + '/' + index); await userSsh(user); }
-    catch(e){ alert('删除失败：' + ((e&&e.detail)||e)); }
+    catch(e){ toast('删除失败：' + ((e&&e.detail)||e), 'error'); }
   }
 
   /* ---------- 存储与版本 ---------- */
@@ -631,7 +633,11 @@ window.AUPS_PLUGINS['appupdate'] = (function () {
         </tr>`;
       }).join('');
       box.innerHTML = `
-        <div class="mut" style="margin-bottom:6px">最新: ${verData.latest ? esc(verData.latest.version) : '-'} · 共 ${versions.length} 个版本 · 点「日志」查看/编辑该版本更新日志（📝 = 已填写）</div>
+        <div class="mut" style="margin-bottom:6px;display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+          <span>最新: ${verData.latest ? esc(verData.latest.version) : '-'} · 共 ${versions.length} 个版本 · 点「日志」查看/编辑该版本更新日志（📝 = 已填写）</span>
+          <button class="ghost" style="padding:4px 10px;font-size:12px" onclick="${P}landingOpen('${esc(name)}')">打开下载页</button>
+          <button class="ghost" style="padding:4px 10px;font-size:12px" onclick="${P}landingCopy('${esc(name)}')">复制下载页链接</button>
+        </div>
         ${integrityHtml}
         <table><thead><tr><th>版本</th><th>大小</th><th>文件</th><th>上传时间</th><th>更新时间</th><th>校验码</th><th>锁定</th><th>更新日志</th><th></th></tr></thead>
         <tbody>${rows || '<tr><td colspan="9" class="mut">暂无版本</td></tr>'}</tbody></table>`;
@@ -647,7 +653,7 @@ window.AUPS_PLUGINS['appupdate'] = (function () {
     const base = (typeof API_BASE !== 'undefined' && API_BASE) ||
                  ((location.pathname.match(/^\/([^/]+)\//) || [])[1] ? '/' + location.pathname.match(/^\/([^/]+)\//)[1] : '');
     const tok = (typeof token !== 'undefined' && token) || localStorage.getItem('aup_token') || '';
-    if (!tok) { alert('登录已过期，请刷新页面重新登录'); return; }
+    if (!tok) { toast('登录已过期，请刷新页面重新登录', 'error'); return; }
     // rel 中的 / 在查询串里合法，encodeURIComponent 会编码成 %2F，
     // 可能触发 Cloudflare WAF 的路径穿越误报（真实故障），故还原斜杠。
     const relQ = relEncoded.replace(/%2F/gi, '/');
@@ -672,29 +678,29 @@ window.AUPS_PLUGINS['appupdate'] = (function () {
       </tr>`;
       const box = document.getElementById('chkBox');
       if (box) box.innerHTML = `<table>${row('MD5', r.md5)}${row('SHA1', r.sha1)}${row('SHA256', r.sha256)}</table>`;
-    } catch(e) { modalClose(); alert('计算失败：' + ((e&&e.detail)||e)); }
+    } catch(e) { modalClose(); toast('计算失败：' + ((e&&e.detail)||e), 'error'); }
   }
 
   function copyText(text) {
     if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(text).then(() => alert('已复制')).catch(() => alert(text));
-    } else { alert(text); }
+      navigator.clipboard.writeText(text).then(() => toast('已复制', 'ok')).catch(() => toast(text, 'info', 0));
+    } else { toast(text, 'info', 0); }
   }
 
   async function lockVer(name, version) {
     try { await api('POST', '/api/apps/' + encodeURIComponent(name, true) + '/versions/' + encodeURIComponent(version) + '/lock'); await loadVersions(name); }
-    catch(e) { alert('锁定失败：' + ((e&&e.detail)||e)); }
+    catch(e) { toast('锁定失败：' + ((e&&e.detail)||e), 'error'); }
   }
 
   async function unlockVer(name, version) {
     try { await api('POST', '/api/apps/' + encodeURIComponent(name, true) + '/versions/' + encodeURIComponent(version) + '/unlock'); await loadVersions(name); }
-    catch(e) { alert('解锁失败：' + ((e&&e.detail)||e)); }
+    catch(e) { toast('解锁失败：' + ((e&&e.detail)||e), 'error'); }
   }
 
   async function apkDelete(name, rel) {
-    if (!confirm('删除文件 ' + rel + '？')) return;
+    if (!(await askConfirm('删除文件 ' + rel + '？', {danger:true, confirmText:'删除文件'}))) return;
     try { await api('POST', '/api/storage/delete', { paths: [rel] }, true); await loadVersions(name); }
-    catch(e){ alert('删除失败：' + ((e&&e.detail)||e)); }
+    catch(e){ toast('删除失败：' + ((e&&e.detail)||e), 'error'); }
   }
 
   async function changelogLog(name, version) {
@@ -713,7 +719,7 @@ window.AUPS_PLUGINS['appupdate'] = (function () {
       const edit = document.getElementById('chgEdit');
       edit.style.display = '';
       document.getElementById('chgText').value = r.changelog || '';
-    } catch(e) { modalClose(); alert('读取失败：' + ((e&&e.detail)||e)); }
+    } catch(e) { modalClose(); toast('读取失败：' + ((e&&e.detail)||e), 'error'); }
   }
 
   async function changelogSave(name, version) {
@@ -721,30 +727,44 @@ window.AUPS_PLUGINS['appupdate'] = (function () {
     try {
       await api('POST', '/api/apps/' + encodeURIComponent(name) + '/changelog/' + encodeURIComponent(version), { text });
       modalClose(); await loadVersions(name);
-    } catch(e){ alert('保存失败：' + ((e&&e.detail)||e)); }
+    } catch(e){ toast('保存失败：' + ((e&&e.detail)||e), 'error'); }
   }
 
   async function setQuota(name) {
     const mb = parseInt(document.getElementById('q_' + name).value) || 0;
     try { await api('POST', '/api/apps/' + encodeURIComponent(name, true) + '/quota', { mb }); await storageTab(); }
-    catch(e){ alert('设置失败：' + ((e&&e.detail)||e)); }
+    catch(e){ toast('设置失败：' + ((e&&e.detail)||e), 'error'); }
   }
 
   async function setTotalQuota() {
     const mb = parseInt(document.getElementById('totalQuota').value) || 0;
     try { await api('POST', '/api/storage/quota', { total_mb: mb }, true); await storageTab(); }
-    catch(e){ alert('设置失败：' + ((e&&e.detail)||e)); }
+    catch(e){ toast('设置失败：' + ((e&&e.detail)||e), 'error'); }
   }
 
   async function enforceQuota() {
-    if (!confirm('执行配额清理？将删除最老的未锁定版本。')) return;
+    if (!(await askConfirm('执行配额清理？将删除最老的未锁定版本。', {danger:true, confirmText:'执行清理'}))) return;
     try {
       const r = await api('POST', '/api/storage/enforce');
       const total = Object.values(r).reduce((s, arr) => s + arr.length, 0);
-      alert('已清理 ' + total + ' 个文件');
+      toast('已清理 ' + total + ' 个文件', 'ok');
       await storageTab();
-    } catch(e){ alert('清理失败：' + ((e&&e.detail)||e)); }
+    } catch(e){ toast('清理失败：' + ((e&&e.detail)||e), 'error'); }
   }
+
+  /* ---------- 公开下载页 ---------- */
+  function landingUrl(name) {
+    const base = (typeof API_BASE !== 'undefined' && API_BASE) ||
+                 ((location.pathname.match(/^\/([^/]+)\//) || [])[1] ? '/' + location.pathname.match(/^\/([^/]+)\//)[1] : '');
+    return location.origin + base + '/api/d/' + encodeURIComponent(name);
+  }
+  function landingCopy(name) {
+    const url = landingUrl(name);
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(url).then(() => toast('下载页链接已复制：' + url, 'ok')).catch(() => {});
+    } else { toast(url, 'info', 0); }
+  }
+  function landingOpen(name) { window.open(landingUrl(name), '_blank'); }
 
   return {
     title: '应用更新',
@@ -762,6 +782,6 @@ window.AUPS_PLUGINS['appupdate'] = (function () {
     usersTab, userCreate, userDelete, userDirAuth, userDirGrant, userDirRevoke,
     userSsh, sshAdd, sshRemove,
     storageTab, loadVersions, lockVer, unlockVer, apkDelete, verChecksum, verDownload, copyText,
-    setQuota, setTotalQuota, enforceQuota,
+    setQuota, setTotalQuota, enforceQuota, landingUrl, landingCopy, landingOpen,
   };
 })();

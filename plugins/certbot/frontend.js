@@ -29,14 +29,14 @@ window.AUPS_PLUGINS['certbot'] = (function () {
   async function issue() {
     const domain = document.getElementById('certDomain').value.trim();
     const email = document.getElementById('certEmail').value.trim();
-    if (!domain) { alert('请输入域名'); return; }
+    if (!domain) { toast('请输入域名', 'warn'); return; }
     const r = await api('POST', '/api/certbot/issue', { domain, email });
     if (r.cert) {
       document.getElementById('certOut').textContent = '证书: ' + r.cert + '\n私钥: ' + r.key;
-      alert('申请成功：' + r.domain);
+      toast('申请成功：' + r.domain, 'ok');
     } else {
       document.getElementById('certOut').textContent = JSON.stringify(r, null, 2);
-      alert(r.message || '已完成');
+      toast(r.message || '已完成', 'ok');
     }
   }
 

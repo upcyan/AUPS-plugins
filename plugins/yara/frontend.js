@@ -1,6 +1,6 @@
 /* AUPS 插件：yara —— YARA 引擎（规则扫描引擎依赖插件）
  * 由「插件中心」按需加载并注册到 window.AUPS_PLUGINS。
- * 依赖核心全局：api / esc / fmt / view / headers / alert / confirm。
+ * 依赖核心全局：api / esc / fmt / view / headers / toast / askConfirm。
  * 逻辑委托核心 aups.core.yara（规则数据由核心持有）。
  */
 window.AUPS_PLUGINS = window.AUPS_PLUGINS || {};
@@ -39,9 +39,9 @@ window.AUPS_PLUGINS['yara'] = (function () {
   }
 
   async function install() {
-    if (!confirm('安装 YARA（需 root，调用系统包管理器）？')) return;
+    if (!(await askConfirm('安装 YARA（需 root，调用系统包管理器）？', {confirmText:'安装'}))) return;
     const r = await api('POST', '/api/yara/install').catch(e => ({e: (e && e.message) || '失败'}));
-    alert(r.e ? ('安装失败：' + r.e) : (r.installed ? '安装成功：' + (r.version || '') : '已发起安装'));
+    toast(r.e ? ('安装失败：' + r.e) : (r.installed ? '安装成功：' + (r.version || '') : '已发起安装'), r.e ? 'error' : 'ok');
     await overview();
   }
 
@@ -56,9 +56,9 @@ window.AUPS_PLUGINS['yara'] = (function () {
   }
 
   async function opnReport(rid) {
-    if (!rid) return alert('无报告可查看');
+    if (!rid) { toast('无报告可查看', 'info'); return; }
     const d = await api('GET', '/api/yara/reports/' + encodeURIComponent(rid)).catch(e => ({e: (e && e.message) || '失败'}));
-    if (d.e) return alert('读取失败：' + d.e);
+    if (d.e) { toast('读取失败：' + d.e, 'error'); return; }
     const res = d.result || {};
     const hits = (res.matches || []).slice(0, 50).map(m => `<div class="bad">${esc(m.rule)} · ${esc(m.match)} · ${esc(m.file)}</div>`).join('') || '<span class="ok">未命中</span>';
     const modal = document.createElement('div');
@@ -101,31 +101,33 @@ window.AUPS_PLUGINS['yara'] = (function () {
   async function add() {
     const el = document.getElementById('yarasubUrl');
     const url = el ? el.value.trim() : '';
-    if (!url) return alert('请输入规则 URL');
+    if (!url) { toast('请输入规则 URL', 'warn'); return; }
     const r = await api('POST', '/api/yara/subscribe', {action: 'add', url}).catch(e => ({e: (e && e.message) || '失败'}));
-    alert(r.e ? ('添加失败：' + r.e) : '已添加订阅');
+    toast(r.e ? ('添加失败：' + r.e) : '已添加订阅', r.e ? 'error' : 'ok');
     await rules();
   }
 
   async function del(url) {
-    if (!confirm('删除订阅 ' + url + ' ？（已下载的规则文件也会删除）')) return;
+    if (!(await askConfirm('删除订阅 ' + url + ' ？（已下载的规则文件也会删除）', {danger:true, confirmText:'删除订阅'}))) return;
     await api('POST', '/api/yara/subscribe', {action: 'remove', url});
     await rules();
   }
 
   async function sy(url) {
     const r = await api('POST', '/api/yara/subscribe/sync', {url}).catch(e => ({e: (e && e.message) || '失败'}));
-    if (r.e) return alert('同步失败：' + r.e);
+    if (r.e) { toast('同步失败：' + r.e, 'error'); return; }
     const it = (r.synced || [])[0];
-    alert(it ? (it.ok ? '同步成功，规则 ' + it.rule_count + ' 条' : '同步失败：' + (it.error || '')) : '无操作');
+    toast(it ? (it.ok ? '同步成功，规则 ' + it.rule_count + ' 条' : '同步失败：' + (it.error || '')) : '无操作',
+      (it && it.ok) ? 'ok' : 'error');
     await rules();
   }
 
   async function syncall() {
     const r = await api('POST', '/api/yara/subscribe/sync', {due_only: false}).catch(e => ({e: (e && e.message) || '失败'}));
-    if (r.e) return alert('同步失败：' + r.e);
+    if (r.e) { toast('同步失败：' + r.e, 'error'); return; }
     const ok = (r.synced || []).filter(x => x.ok).length;
-    alert('同步完成：成功 ' + ok + '，失败 ' + ((r.synced || []).length - ok));
+    const bad = (r.synced || []).length - ok;
+    toast('同步完成：成功 ' + ok + '，失败 ' + bad, bad ? 'warn' : 'ok');
     await rules();
   }
 

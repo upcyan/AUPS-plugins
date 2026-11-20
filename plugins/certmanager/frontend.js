@@ -6,6 +6,6 @@ window.AUPS_PLUGINS.certmanager=(function(){
  async function issue(){await api('POST','/api/certmanager/issue',{domain:document.getElementById('cmDomain').value.trim(),provider:document.getElementById('cmProvider').value});await main()}
  async function renew(provider,domain){await api('POST','/api/certmanager/renew',{provider,domain});await main()}
  async function update(provider,domain){await api('POST','/api/certmanager/update',{provider,domain});await main()}
- async function del(provider,domain){if(confirm('删除 '+domain+' 的证书？')){await api('POST','/api/certmanager/delete',{provider,domain});await main()}}
+ async function del(provider,domain){if(await askConfirm('删除 '+domain+' 的证书？',{danger:true,confirmText:'删除证书'})){await api('POST','/api/certmanager/delete',{provider,domain});await main()}}
  return {title:'SSL 证书管理',sections:[{id:'main',title:'证书管理'}],go:main,open:main,issue,renew,update,del};
 })();
