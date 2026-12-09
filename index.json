@@ -1,7 +1,7 @@
 {
   "name": "AUPS Official Plugins",
   "repo": "https://github.com/upcyan/AUPS-plugins",
-  "branch": "301690e1c910978beaf950adc57da0454e990e58",
+  "branch": "bef343651ecea897886e6004c0523b2363ba6ca6",
   "plugins": [
     {
       "name": "appupdate",
