@@ -1,7 +1,7 @@
 {
   "name": "AUPS Official Plugins",
   "repo": "https://github.com/upcyan/AUPS-plugins",
-  "branch": "bef343651ecea897886e6004c0523b2363ba6ca6",
+  "branch": "649f69ff7b033a6b22534fefe2072a023fd7e695",
   "plugins": [
     {
       "name": "appupdate",
@@ -475,16 +475,16 @@
         "功能",
         "网络"
       ],
-      "version": "1.0.0",
+      "version": "1.0.1",
       "description": "Web 终端：多标签 xterm.js，SSH 远程主机与本机 shell，保留会话、主题/字号；密码加密落盘、私钥路径白名单、按用户隔离会话",
       "files": {
         "README.md": "6b0d7ab0b76c82b75a4092d4dadd5a82f626ba8995ba89fa324a0e7e378bd242",
         "frontend.js": "92e32b565270dcee795713e0231147485fe5e01554fb1b96bbef3b7ca776dbb4",
-        "manifest.json": "f47134aaa2cddae5133d8509fc8f95ab271abafc5bd1e34f4932ad8bce84efd1",
+        "manifest.json": "d492e962431c9805f6d8eb0f8b84d84df17dccc2c3c1a8cb0f2c570f095b2183",
         "module/__init__.py": "4bdde7b16daaf8e6c9dc522af568ab689c2c93d6663ae4399dbd6010c31b9ae5",
-        "module/api.py": "cfa214fe59b3e35789bb1579f62d7cb00c6a0c4e367bd4c1b1646dbc6da0defa",
+        "module/api.py": "ec02e41f46cd5ec2a736baf7056e0f57a5323b4431891cd8b052cb443c03ccad",
         "module/cli.py": "a6da180f4c3cb679da135568929ff9ad0fee7363cc011bc5e4d02a8d7cb324ec",
-        "module/manifest.py": "f99167f136b4fb8fe99bdc38f99c80970017585e2cc376592321bee058e77676",
+        "module/manifest.py": "64f72e521510c4bc10d43758a839baa2f0255b4eb5397ac5563feaf9f94d8f9e",
         "module/term.py": "1a505c5caeff157bc44de1daf86f1cdf6a016c44064d3c7f528a9a6c19c3b6ce",
         "module/webapi.py": "f513f9bfaa93bd8622274e72702c86d207ffa00a3afa18bb0452fe0b422e2e5e",
         "module/assets/xterm-addon-fit.js": "10f3194c5f17c1786fb7d5db865c1ec8539b6736a318063fd38bdaaf7c46848f",
