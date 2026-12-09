@@ -1,0 +1,7 @@
+{
+  "name": "powerharness",
+  "title": "PowerHarness",
+  "attr": "功能",
+  "version": "0.1.0",
+  "description": "在面板内直接运行 DeepSeek Harness：内置实例管理、状态总览、开箱即用的对话界面（iframe 内嵌，支持 WebSocket 实时通信）"
+}
