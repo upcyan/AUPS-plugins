@@ -17,12 +17,12 @@ import hmac
 import json
 import os
 import re
-import shutil
+import subprocess
 import time
 
 from ... import config
 from ...errors import AppError
-from ...util import has_cmd, run as sh_run
+from ...util import has_cmd
 
 PLUGIN = "terminal"
 
@@ -471,11 +471,11 @@ def test_host(hid):
     """探测连通性：SSH 握手 + 身份认证，不分配 tty、不执行交互。"""
     rec = get_host(hid)
     auth = rec.get("auth") or {}
-    err, out, code = "", "", 0
+    err, code = "", 0
     if not has_cmd("ssh"):
         raise AppError("系统未安装 ssh 客户端")
     kh = known_hosts_path()
-    argv = ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=8",
+    argv = ["ssh", "-o", "ConnectTimeout=8",
             "-o", "StrictHostKeyChecking=accept-new",
             "-o", "UserKnownHostsFile=%s" % kh, "-o", "LogLevel=ERROR",
             "-p", str(rec.get("port") or 22), "-l", rec.get("user") or "root",
@@ -485,20 +485,36 @@ def test_host(hid):
         if not has_cmd("sshpass"):
             raise AppError("密码认证测试连接需要 sshpass")
         env["SSHPASS"] = decrypt_secret(auth.get("secret"))
-        argv = ["sshpass", "-e"] + argv + ["-o", "PubkeyAuthentication=no",
-                                           "-o", "PreferredAuthentications=password,keyboard-interactive"]
+        # 不能用 BatchMode=yes：它会禁掉所有交互式认证，sshpass 应答的密码
+        # 直接被丢弃，密码主机永远探测失败。改用 NumberOfPasswordPrompts=1，
+        # 既限制尝试次数又能让 sshpass 正常应答。
+        argv = ["sshpass", "-e"] + argv + [
+            "-o", "PubkeyAuthentication=no",
+            "-o", "NumberOfPasswordPrompts=1",
+            "-o", "PreferredAuthentications=password,keyboard-interactive"]
     else:
         kp = auth.get("key_path") or ""
         if not kp or not os.path.isfile(kp):
             raise AppError("私钥文件不存在")
-        argv = argv[:1] + ["-i", kp, "-o", "IdentitiesOnly=yes"] + argv[1:]
+        # 密钥探测可以（也应该）用 BatchMode：避免卡在密码提示上
+        argv = argv[:1] + ["-i", kp, "-o", "IdentitiesOnly=yes",
+                           "-o", "BatchMode=yes",
+                           "-o", "PreferredAuthentications=publickey"] + argv[1:]
     t0 = time.time()
+    # 核心 util.run 不支持 timeout：连通性探测必须自己有超时上限，
+    # 否则不可达主机会把请求（和面板 worker）一直挂住。
     try:
-        res = sh_run(argv, env=env, timeout=20)
+        res = subprocess.run(argv, capture_output=True, text=True, env=env,
+                             timeout=20, stdin=subprocess.DEVNULL)
         code = res.returncode
         err = (res.stderr or "").strip()
-        out = (res.stdout or "").strip()
-    except Exception as e:  # 超时/文件缺失等
+    except subprocess.TimeoutExpired:
+        code = -1
+        err = "连接超时（20 秒）"
+    except FileNotFoundError as e:
+        code = -1
+        err = "找不到命令: %s" % e
+    except OSError as e:
         code = -1
         err = str(e)
     ms = int((time.time() - t0) * 1000)

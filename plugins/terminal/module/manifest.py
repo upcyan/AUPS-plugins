@@ -11,7 +11,7 @@ MANIFEST = {
                    "密码加密落盘、私钥路径白名单、按用户隔离会话",
     "type": "external",
     "attr": ["功能", "网络"],
-    "version": "1.0.0",
+    "version": "1.0.1",
     "config_dir": "terminal",
     "data_dir": "terminal",
     "deploy": {"host": True},
