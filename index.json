@@ -1,7 +1,7 @@
 {
   "name": "AUPS Official Plugins",
   "repo": "https://github.com/upcyan/AUPS-plugins",
-  "branch": "bd025a0abe937ee8ae1fd5332651afe689d7d686",
+  "branch": "301690e1c910978beaf950adc57da0454e990e58",
   "plugins": [
     {
       "name": "appupdate",
@@ -495,6 +495,27 @@
       "provides": [
         "terminal"
       ]
+    },
+    {
+      "name": "powerharness",
+      "title": "PowerHarness",
+      "attr": "功能",
+      "version": "0.1.0",
+      "description": "在面板内直接运行 DeepSeek Harness：内置实例管理、状态总览、开箱即用的对话界面（iframe 内嵌，支持 WebSocket 实时通信）",
+      "files": {
+        "README.md": "a5931bb3fc021253ce06ea7ed4145d510facecc4631f676106f3edaef8f18e01",
+        "frontend.js": "e0cce7edb0c9b8d8ffa7ca61deec59396a8b3d3b02d10e8dfb740fc6fb2d5296",
+        "manifest.json": "42d9f00b7a6297dff007af485bda4083ba45e76c3ed41feae321e6f9a2e5459c",
+        "module/__init__.py": "f3cfaccfdd28e5dc1b883018e90e45a674bf16555ffa3a08e18ca6da61061065",
+        "module/api.py": "b00d44a04b24a7cc8181189fc640ac8835f89a657842d81919b7983a65e610a5",
+        "module/config.py": "19a865fbafc992d96aa4e21b80d551cffa271fd9735bd5993ad7b3db144fc679",
+        "module/gateway.py": "16dc5ae1abc3b5a30a194a8eb164e438d51808149cd5b3d561928e9bbf296d3b",
+        "module/installer.py": "1d3f4a667d8439f73c1f4219eafbcb9cfbebdf2167a25d06964a2c94d9387e7b",
+        "module/instance.py": "eb67c0517c171cbf7bea5b1e1c0e23436c355c0058c4da5c5627e8277c41b60d",
+        "module/manifest.py": "6457a74dffcd9227fbe9d6c6ab4c591094457a74de35ea6cefb3de13ee4178ee"
+      },
+      "cards": true,
+      "provides": []
     }
   ]
 }
